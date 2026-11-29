@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path.home() / "workspace" / "warrant-crossmint"))
+sys.path.insert(0, str(Path.home() / "warrant-crossmint"))
 from warrant import (  # noqa: E402
     WarrantError,
     attenuate,

@@ -110,18 +110,23 @@ def sign_action(action: dict, signer_priv: bytes) -> dict:
 
 
 def ensure_keypair(keys_dir: Path, name: str) -> tuple[bytes, str]:
-    """Load `<name>.key` (32 raw bytes, 0600) + `<name>.pub` (hex) from
-    keys_dir, generating the pair on first use. Refuses to overwrite."""
+    """Load `<name>.key` (32 raw bytes, owner-only) + `<name>.pub` (hex)
+    from keys_dir, generating the pair on first use. Refuses to
+    overwrite. Owner-only means chmod 0600 on POSIX and a
+    current-user-only ACL on Windows (see keylock)."""
+    from keylock import lock_key_file
     keys_dir.mkdir(parents=True, exist_ok=True)
     key_path = keys_dir / f"{name}.key"
     pub_path = keys_dir / f"{name}.pub"
     if key_path.exists():
+        lock_key_file(key_path)
         priv = load_key_file(str(key_path))
         return priv, pubkey_of(priv)
     priv, pub_hex = gen_keypair()
     fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as f:
         f.write(priv)
+    lock_key_file(key_path)
     with open(pub_path, "w") as f:
         f.write(pub_hex + "\n")
     return priv, pub_hex

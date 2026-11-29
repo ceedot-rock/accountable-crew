@@ -83,9 +83,13 @@ class TrailTest(unittest.TestCase):
     def test_keypair_files_are_0600_and_stable(self):
         import os
         import stat
+        from keylock import key_owner_only
         keys = Path(self.tmp.name) / "keys"
-        mode = stat.S_IMODE(os.stat(keys / "issuer.key").st_mode)
-        self.assertEqual(mode, 0o600)
+        if os.name == "posix":
+            mode = stat.S_IMODE(os.stat(keys / "issuer.key").st_mode)
+            self.assertEqual(mode, 0o600)
+        else:
+            self.assertTrue(key_owner_only(keys / "issuer.key"))
         priv2, pub2 = receipts.ensure_keypair(keys, "issuer")
         self.assertEqual(priv2, self.issuer_priv)
         self.assertEqual(pub2, self.issuer_pub)

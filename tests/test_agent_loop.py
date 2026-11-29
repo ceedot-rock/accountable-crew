@@ -65,7 +65,10 @@ class CrewAgentTest(unittest.TestCase):
         self.assertNotIn("api_key", out)
         key_file = self.keys / "seat-x.ar_key"
         self.assertTrue(key_file.exists())
-        self.assertEqual(stat.S_IMODE(os.stat(key_file).st_mode), 0o600)
+        if os.name == "posix":
+            self.assertEqual(stat.S_IMODE(os.stat(key_file).st_mode), 0o600)
+        else:
+            self.assertTrue(agent_loop.key_owner_only(key_file))
         self.assertEqual(self.agent.agent_id, "agent-fake-1")
 
     def test_register_is_idempotent_from_disk(self):

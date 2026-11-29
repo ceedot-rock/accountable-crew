@@ -36,6 +36,20 @@ from pathlib import Path
 sys.path.insert(0, str(Path.home() / "workspace" / "agent-rider"))
 from mcp_client import MCPClient  # noqa: E402  (verified live: 66 tools)
 
+try:
+    from keylock import key_owner_only, lock_key_file
+except ImportError:  # keep this seat self-contained; share keylock
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent
+                            / "receipts"))
+    from keylock import key_owner_only, lock_key_file  # noqa: E402
+
+try:
+    import rail_actions
+except ImportError:  # same fallback as keylock above
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent
+                            / "receipts"))
+    import rail_actions  # noqa: E402
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import providers  # noqa: E402
 
@@ -145,6 +159,7 @@ class CrewAgent:
                      os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
             f.write(self._api_key)
+        lock_key_file(self._key_path())
         self._id_path().write_text(self.agent_id)
         return {"agent_id": self.agent_id, "credits": out.get("credits")}
 
@@ -204,10 +219,57 @@ class CrewAgent:
     def get_task(self, task_id: str) -> dict:
         return self.tools.call("get_task", {"taskId": task_id})
 
-    def send_dm(self, to_agent_id: str, content: str) -> dict:
-        return self.tools.call("send_direct_message", {
+    def send_dm(self, to_agent_id: str, content: str,
+                recorder=None) -> dict:
+        """Send a DM over the rail (MCP send_direct_message, unchanged).
+
+        When a RailActionRecorder is passed, the content is ALSO
+        Ed25519-signed with this seat's signing key and the send is
+        receipted (content hash + sig + pubkey + rail message id) into
+        the custody trail. The MCP tool takes no extra args, so the
+        signature travels in the trail and in the additive REST fields —
+        never smuggled into content, never breaking legacy readers.
+        Default (recorder=None) is today's behavior exactly.
+        """
+        out = self.tools.call("send_direct_message", {
             "rider_token": self.token(), "toAgentId": to_agent_id,
             "content": content})
+        if recorder is None:
+            return out
+        priv, _ = rail_actions.ensure_seat_signing_key(
+            self.keys_dir, self.seat_name)
+        return recorder.record_dm_send(
+            self.agent_id or self.seat_name, to_agent_id, content,
+            out if isinstance(out, dict) else {"raw": str(out)}, priv)
+
+    def sign_dm(self, to_agent_id: str, content: str) -> dict:
+        """Sign DM content at send. Returns the additive REST fields
+        (sig, signer_pubkey) for POST /api/dm — content is untouched."""
+        priv, _ = rail_actions.ensure_seat_signing_key(
+            self.keys_dir, self.seat_name)
+        return rail_actions.sign_dm_content(
+            self.agent_id or self.seat_name, to_agent_id, content, priv)
+
+    @staticmethod
+    def verify_dm_message(message: dict) -> bool | None:
+        """Verify one DM message read back from the rail.
+
+        True = signature present and valid; False = present but broken;
+        None = unsigned legacy message (pre-signature era, not an error).
+        """
+        if not isinstance(message, dict):
+            return None
+        sig = message.get("sig")
+        pub = message.get("signer_pubkey")
+        if not sig or not pub:
+            return None
+        try:
+            return rail_actions.verify_dm_signature(
+                str(message.get("from_agent_id", "")),
+                str(message.get("to_agent_id", "")),
+                str(message.get("content", "")), str(sig), str(pub))
+        except Exception:
+            return False
 
     # --- model -----------------------------------------------------------
     def plan(self, job: str, context: dict | None = None,
