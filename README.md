@@ -93,15 +93,15 @@ work, pulled forward under Corey's "do all that needs to be done"):
 - Deterministic driver (`agent-loop/driver.py`): Scenario 1 end-to-end
   on the live rail, twice, both runs exit 0 with 12/12 receipts
   verified (`runs/run-20261022T142601Z/`, `runs/run-20261022T142807Z/`).
-- Tests: `tests/` — 47 unit tests, all passing
-  (`python3 -m unittest discover -s tests`).
+- Tests: `tests/` — 61 unit tests, all passing (1 skipped), verified
+  2026-12-08 (`python -m unittest discover -s tests`).
 - **Zetaris: NOT integrated — resource wall.** Corey ruled the
   self-hosted Freemium Docker route; this VM has 7.9 GB RAM (FAQ
   recommends ≥16 GB) and no container runtime; the Fly sprite is
   ~15 GB, unreachable from here, and busy. The three research sources
   are prepared from real data in `sponsors/sources/`; no Zetaris
   query has run and nothing may claim one has.
-- Console UI: not built yet (Mon Oct 26 slot in the plan).
-- Nothing here is deployed or public; no git repo yet (repo goes
-  public-ready Mon Oct 26, plan §6.3). Seat keys live in `.keys/`
+- Console UI: built (`console/index.html`).
+- Nothing here is deployed or public. This is a git repository; it is
+  not public-ready until the owner says so. Seat keys live in `.keys/`
   (0600, gitignored) and are never committed.
